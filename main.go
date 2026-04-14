@@ -14,6 +14,10 @@ import (
 	"github.com/MarwanMohsenAhmed/go-cofont"
 )
 
+// Version is set via ldflags at build time.
+// Usage: go build -ldflags "-X main.Version=1.4.0"
+var Version = "dev"
+
 var valueFlags = map[string]bool{
 	"-f": true, "-font": true,
 	"-a": true, "-align": true,
@@ -72,8 +76,8 @@ func main() {
 	fs.IntVar(maxLength, "m", opts.MaxLength, "Maximum characters per line (shorthand)")
 	raw := fs.Bool("raw", opts.RawMode, "Raw ANSI output")
 	fs.BoolVar(raw, "r", opts.RawMode, "Raw ANSI output (shorthand)")
-	version := fs.Bool("version", false, "Display version")
-	fs.BoolVar(version, "v", false, "Display version (shorthand)")
+	showVersion := fs.Bool("version", false, "Display version")
+	fs.BoolVar(showVersion, "v", false, "Display version (shorthand)")
 
 	// Animation Flags
 	animate := fs.Bool("animate", false, "Enable animation mode")
@@ -96,8 +100,8 @@ func main() {
 
 	fs.Parse(flagArgs)
 
-	if *version {
-		fmt.Println("go-forge-logos v1.4.0")
+	if *showVersion {
+		fmt.Printf("go-forge-logos %s\n", Version)
 		return
 	}
 
@@ -140,23 +144,30 @@ func main() {
 		return
 	}
 
+	// Validate animation style before starting
+	animationStyle := cofonts.AnimationStyle(*style)
+	if !animationStyle.IsValid() {
+		fmt.Fprintf(os.Stderr, "Error: invalid animation style %q. Valid options: %v\n", *style, cofonts.ValidAnimationStyles())
+		os.Exit(1)
+	}
+
 	// ----------------------------------------------------
 	// LIBRARY ANIMATION CALL
 	// ----------------------------------------------------
-	
+
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
 	// Setup cleanup on interrupt
 	sigChan := make(chan os.Signal, 1)
 	signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)
-	
+
 	go func() {
 		<-sigChan
 		cancel()
 	}()
 
-	err := cofonts.Animate(ctx, text, opts, cofonts.AnimationStyle(*style), time.Duration(*speed)*time.Millisecond)
+	err := cofonts.Animate(ctx, text, opts, animationStyle, time.Duration(*speed)*time.Millisecond)
 	if err != nil && err != context.Canceled {
 		fmt.Fprintf(os.Stderr, "Animation Error: %v\n", err)
 		os.Exit(1)
